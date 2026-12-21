@@ -8,6 +8,12 @@
 import { createHash } from 'crypto';
 import type { TPVerificationCredential } from './types.js';
 import { canonicalizeForAlgorithm, DIGEST_ALG_JCS, DIGEST_ALG_LEGACY } from './schema.js';
+import {
+  adaptDPRResult,
+  DPR_HEURISTIC_ID,
+  DPR_MEASUREMENT_VERSION,
+} from './metrics/dpr.js';
+import type { DPRMeasurement } from './metrics/dpr.js';
 
 /**
  * Valid (proof.type, proof.algorithm) pairs.
@@ -120,4 +126,54 @@ export function verifyCredential(vc: TPVerificationCredential): CredentialVerify
     expired: false,
     status: hashMatch ? 'valid' : 'hash-mismatch',
   };
+}
+
+/**
+ * Project the DPR field of a Verification Credential into a {@link DPRMeasurement}
+ * after verifying the credential's integrity via {@link verifyCredential}.
+ * Verification is always performed internally; there is no parameter to
+ * supply a precomputed verification result.
+ *
+ * Never mutates the credential, its stored numeric DPR values, or its proof hash.
+ * Unverified, tampered, expired, or malformed credentials (including ones whose
+ * verification throws) return `status: 'unavailable', reason: 'unverified_credential', score: null`.
+ *
+ * The credential hash verifies content, not execution. A verified VC is therefore
+ * never treated as proof that DPR ran:
+ * - legacy 0/0 placeholder (score 0) -> `unavailable` / `legacy_default`
+ * - zero denominator with score 1 -> `unavailable` / `unverified_zero_denominator`
+ * - total_objections >= 1 with consistent values -> `measured` with the exact stored score
+ * It never returns `no_objections_detected`. No VC field is added or changed.
+ */
+export function adaptCredentialDPR(vc: TPVerificationCredential): DPRMeasurement {
+  // Always verify here; no caller-supplied verification result can bypass this check.
+  // Malformed / non-canonicalizable VCs (e.g. JCS with NaN) must never throw out of the adapter.
+  let check: CredentialVerifyResult;
+  try {
+    check = verifyCredential(vc);
+  } catch (err) {
+    return {
+      version: DPR_MEASUREMENT_VERSION,
+      heuristic: DPR_HEURISTIC_ID,
+      status: 'unavailable',
+      score: null,
+      reason: 'unverified_credential',
+      detail: `Credential verification threw: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  if (!check.valid) {
+    return {
+      version: DPR_MEASUREMENT_VERSION,
+      heuristic: DPR_HEURISTIC_ID,
+      status: 'unavailable',
+      score: null,
+      reason: 'unverified_credential',
+      detail: `Credential verification failed: ${check.status}`,
+    };
+  }
+
+  // Integrity verification proves the stored content is unaltered, NOT that DPR
+  // actually executed. Therefore no execution proof is passed: a zero denominator
+  // can only ever become legacy_default (score 0) or unverified_zero_denominator (score 1).
+  return adaptDPRResult(vc.result?.metrics?.dpr, { source: 'credential' });
 }

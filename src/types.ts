@@ -141,6 +141,13 @@ export type ReceptiveMode = 'open' | 'defensive' | 'adaptive';
  */
 export type FailureCost = 'negligible' | 'low' | 'moderate' | 'high' | 'critical';
 
+/**
+ * Legacy numeric DPR result (English keyword heuristic).
+ *
+ * Note: `computeDPR` returns `score: 1` when `total_objections === 0`, while
+ * `createAttestation` inserts a `score: 0, total_objections: 0` fallback when
+ * DPR is absent. New consumers should prefer {@link DPRMeasurement}.
+ */
 export interface DPRResult {
   score: number;
   total_objections: number;
@@ -148,6 +155,22 @@ export interface DPRResult {
   false_consensus: boolean;
   objection_keywords: string[];
 }
+
+export type {
+  DPRHeuristicId,
+  DPRMeasurementStatus,
+  DPRUnavailableReason,
+  DPRMeasurementBase,
+  DPRMeasured,
+  DPRNoObjectionsDetected,
+  DPRNotRun,
+  DPRUnavailable,
+  DPRMeasurement,
+  DPRResultInput,
+  DPRMeasurementProvenance,
+  DPRMeasurementSummary,
+  DPRVerificationResultProof,
+} from './metrics/dpr.js';
 
 export interface TPVerificationCredential {
   '@context': string;
