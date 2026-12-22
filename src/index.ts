@@ -109,7 +109,7 @@ export { deepAnalysis } from './deep.js';
 export { createAttestation } from './attestation.js';
 export type { AttestationOptions } from './attestation.js';
 
-export { verifyCredential } from './credential.js';
+export { verifyCredential, adaptCredentialDPR } from './credential.js';
 export type { CredentialVerifyResult } from './credential.js';
 
 // ── Security ──────────────────────────────────────────────────────────────────
@@ -121,7 +121,31 @@ export { formatDivergenceReport } from './divergence.js';
 export type { DivergenceReport, DivergenceLevel } from './divergence.js';
 
 // ── Metrics ───────────────────────────────────────────────────────────────────
-export { computeDPR } from './metrics/dpr.js';
+export {
+  computeDPR,
+  computeDPRMeasurement,
+  adaptDPRResult,
+  adaptVerificationResultDPR,
+  summarizeDPRMeasurements,
+  formatDPRScore,
+  DPR_MEASUREMENT_VERSION,
+  DPR_HEURISTIC_ID,
+} from './metrics/dpr.js';
+export type {
+  DPRHeuristicId,
+  DPRMeasurementStatus,
+  DPRUnavailableReason,
+  DPRMeasurementBase,
+  DPRMeasured,
+  DPRNoObjectionsDetected,
+  DPRNotRun,
+  DPRUnavailable,
+  DPRMeasurement,
+  DPRResultInput,
+  DPRMeasurementProvenance,
+  DPRMeasurementSummary,
+  DPRVerificationResultProof,
+} from './metrics/dpr.js';
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 export {
