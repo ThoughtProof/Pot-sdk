@@ -272,6 +272,12 @@ function isFiniteNonNegInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 0;
 }
 
+function isKeywordList(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false;
+  for (const keyword of value) if (typeof keyword !== 'string') return false;
+  return true;
+}
+
 function extractOptionalDiagnostics(dpr: DPRResultInput): {
   total_objections?: number;
   preserved?: number;
@@ -288,7 +294,7 @@ function extractOptionalDiagnostics(dpr: DPRResultInput): {
     ...(typeof dpr.false_consensus === 'boolean'
       ? { false_consensus: dpr.false_consensus }
       : {}),
-    ...(Array.isArray(dpr.objection_keywords)
+    ...(isKeywordList(dpr.objection_keywords)
       ? { objection_keywords: [...dpr.objection_keywords] }
       : {}),
   };
@@ -368,6 +374,9 @@ export function adaptDPRResult(
     return unavailable('contradictory_input', 'preserved exceeds total_objections', dpr);
   }
 
+  if ('objection_keywords' in dpr && !isKeywordList(objection_keywords)) {
+    return unavailable('contradictory_input', 'objection_keywords must be an array of strings', dpr);
+  }
   const keywordsProp = Array.isArray(objection_keywords)
     ? { objection_keywords: [...objection_keywords] }
     : {};

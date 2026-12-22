@@ -97,6 +97,9 @@ export function summarizeBenchmarkResults(
   const completed = results.length;
   const failed = counts?.failed ?? 0;
   const planned = counts?.planned ?? completed + failed;
+  if (!Number.isSafeInteger(planned) || planned < 0 || !Number.isSafeInteger(failed) || failed < 0) {
+    throw new Error('Benchmark counts must be non-negative safe integers');
+  }
   if (planned !== completed + failed) {
     throw new Error(`Benchmark counts inconsistent: planned=${planned}, completed=${completed}, failed=${failed}`);
   }

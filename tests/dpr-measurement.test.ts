@@ -49,6 +49,26 @@ const FIVE_OBJECTIONS = [
 ];
 
 describe('DPR measurement API (empty denominator & compatibility)', () => {
+  it('rejects malformed optional keywords without returning them as diagnostics', () => {
+    for (const total of [0, 1]) {
+      const valid = { score: 1, total_objections: total, preserved: total, false_consensus: false };
+      for (const keywords of ['unexpected', ['valid', 42], null]) {
+        const result = adaptDPRResult({ ...valid, objection_keywords: keywords as unknown as string[] }, { executed: true });
+        expect(result).toMatchObject({ status: 'unavailable', reason: 'contradictory_input', score: null });
+        expect(result).not.toHaveProperty('objection_keywords');
+      }
+      for (const input of [valid, { ...valid, objection_keywords: [] }]) {
+        expect(adaptDPRResult(input, { executed: true }).status).toBe(total ? 'measured' : 'no_objections_detected');
+      }
+    }
+  });
+
+  it('rejects invalid benchmark counts even when the totals balance', () => {
+    for (const n of [-1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => summarizeBenchmarkResults([], { planned: n, failed: n })).toThrow();
+    }
+    expect(summarizeBenchmarkResults([], { planned: 0, failed: 0 }).completed).toBe(0);
+  });
   it('1. empty critique and critiques without English markers yield legacy score 1 (denom 0) and new no_objections_detected (score null)', () => {
     const cases = [
       '',
