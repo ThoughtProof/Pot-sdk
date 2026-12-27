@@ -235,13 +235,44 @@ describe('evidence hash binding', () => {
     expect(() => toValidationRecord(mockResult, { evidenceUri: 'x', evidence: tampered })).toThrow(/does not match/);
   });
 
-  it('keeps an explicitly passed evidenceHash unchanged', () => {
+  it('honors a distinct explicit hash even with unrelated evidence', () => {
     const evidence = buildEvidence(mockResult);
-    const record = toValidationRecord(mockResult, {
-      evidenceUri: 'x',
-      evidenceHash: evidence.metadata.evidence_hash,
-      evidence,
+    const record = toValidationRecord({ ...mockResult, confidence: 0.12 }, {
+      evidenceUri: 'x', evidenceHash: LEGACY_FALLBACK, evidence,
     });
+    expect(record.evidenceHash).toBe(LEGACY_FALLBACK);
+  });
+
+  it.each([
+    ['confidence', { confidence: 0.12 }],
+    ['same rounded score', { confidence: 0.871 }],
+    ['verdict', { verdict: 'BLOCK' as const }],
+    ['timestamp', { timestamp: '2026-03-08T22:00:00.000Z' }],
+    ['synthesis', { synthesis: 'Different' }],
+    ['pipeline', { pipeline: { ...mockResult.pipeline!, rounds: 2 } }],
+    ['DPR', { dpr: undefined }],
+  ] as const)('rejects a valid payload for another result: %s', (_, change) => {
+    const evidence = buildEvidence(mockResult);
+    expect(() => toValidationRecord({ ...mockResult, ...change }, {
+      evidenceUri: 'x', evidence,
+    })).toThrow(/does not match/);
+  });
+
+  it.each([true, false])('accepts JSON round-trip (DPR present: %s)', withDpr => {
+    const result = { ...mockResult, dpr: withDpr ? mockResult.dpr : undefined };
+    const evidence = buildEvidence(result);
+    const restored = JSON.parse(JSON.stringify(evidence));
+    const record = toValidationRecord(result, { evidenceUri: 'x', evidenceHash: '', evidence: restored });
     expect(record.evidenceHash).toBe(evidence.metadata.evidence_hash);
+    if (!withDpr) {
+      expect(restored.result).not.toHaveProperty('dpr');
+      expect(record.evidenceHash).toBe('sha256:d4cf9923224f6202dfdd934b38af478faf5ab7cc6039f89f44761a04c608f28c');
+    }
+  });
+
+  it('does not fill in missing values from the caller result', () => {
+    const evidence = buildEvidence(mockResult);
+    delete evidence.result.synthesis;
+    expect(() => toValidationRecord(mockResult, { evidenceUri: 'x', evidence })).toThrow(/does not match/);
   });
 });

@@ -123,14 +123,15 @@ export interface ERC8004Evidence {
 export interface ERC8004Options {
   /** URI where evidence will be stored (e.g., ipfs://Qm... or https://...) */
   evidenceUri: string;
-  /** Optional hash of the full evidence payload (recommended: evidence.metadata.evidence_hash) */
+  /** Nonempty caller-supplied override. Bypasses all evidence checks. */
   evidenceHash?: string;
   /**
    * Optional full evidence payload from buildEvidence().
    * Used only when evidenceHash is omitted or empty. The record then carries
    * the hash of this payload (same computation as buildEvidence), so the
    * record matches the referenced evidence, including pipeline and credential.
-   * Throws if evidence.metadata.evidence_hash is set and does not match the payload.
+   * Rejects a mismatched stored hash, result projection, pipeline or timestamp.
+   * Does not verify credential authenticity or fetch the URI.
    */
   evidence?: ERC8004Evidence;
   /** ThoughtProof operator's ERC-8004 agent token ID */
@@ -168,7 +169,7 @@ const DEFAULT_JWKS = 'https://api.thoughtproof.ai/.well-known/jwks.json';
  * const evidence = buildEvidence(result);
  * const record = toValidationRecord(result, {
  *   evidenceUri: 'ipfs://QmXyz...',
- *   evidenceHash: evidence.metadata.evidence_hash,
+ *   evidence,
  *   validatorAgentId: 'erc8004:1:12345',
  *   targetAgentId: 'erc8004:1:67890',
  *   chainId: 1,
@@ -182,7 +183,7 @@ export function toValidationRecord(
 ): ERC8004ValidationRecord {
   const score = Math.round(Math.min(100, Math.max(0, result.confidence * 100)));
   const evidenceHash = options.evidenceHash
-    || (options.evidence ? evidenceHashOfPayload(options.evidence) : computeEvidenceHash(result));
+    || (options.evidence ? checkedEvidenceHash(result, options.evidence) : computeEvidenceHash(result));
 
   return {
     validationScore: score,
@@ -213,7 +214,16 @@ export function buildEvidence(
   result: VerificationResult,
   credential?: TPVerificationCredential
 ): ERC8004Evidence {
-  const evidence: ERC8004Evidence = {
+  const evidence = unsignedEvidence(result, credential);
+  evidence.metadata.evidence_hash = evidenceHashOfPayload(evidence);
+  return evidence;
+}
+
+function unsignedEvidence(
+  result: VerificationResult,
+  credential?: TPVerificationCredential
+): ERC8004Evidence {
+  return {
     '@context': 'https://thoughtproof.ai/ctx/erc8004/v1',
     type: 'EpistemicValidationEvidence',
     ...(credential ? { credential } : {}),
@@ -246,11 +256,6 @@ export function buildEvidence(
       evidence_hash: '', // filled below
     },
   };
-
-  // Compute hash over everything except the hash field itself
-  evidence.metadata.evidence_hash = evidenceHashOfPayload(evidence);
-
-  return evidence;
 }
 
 /**
@@ -315,6 +320,21 @@ export function getFinalityLevel(result: VerificationResult): 'soft' | 'medium' 
 }
 
 // ── Internal Helpers ───────────────────────────────────────────────────────
+
+function checkedEvidenceHash(result: VerificationResult, evidence: ERC8004Evidence): string {
+  const expected = unsignedEvidence(result);
+  // v1 hashed own keys with undefined values. JSON drops those keys.
+  // Restore only the empty slots, never missing data from the caller.
+  const slots = Object.fromEntries(Object.keys(expected.result).map(key => [key, undefined]));
+  const restored = { ...slots, ...evidence.result };
+  if (!Number.isFinite(result.confidence)
+      || !result.timestamp || evidence.metadata?.validated_at !== result.timestamp
+      || canonicalize(restored) !== canonicalize(expected.result)
+      || canonicalize(evidence.pipeline) !== canonicalize(expected.pipeline)) {
+    throw new Error('toValidationRecord(): evidence does not match the verification result');
+  }
+  return evidenceHashOfPayload({ ...evidence, result: restored });
+}
 
 /**
  * Hash of a full evidence payload, computed exactly as buildEvidence() does:
