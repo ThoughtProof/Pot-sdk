@@ -22,11 +22,10 @@
  *   resistant + adaptive = best quality for creative/subjective tasks
  */
 
-import { verify } from '../src/verify.js';
+import { verifyBenchmarkCase } from './verify-benchmark-case.js';
 import type { CriticMode, ReceptiveMode } from '../src/types.js';
 import { formatDPRScore } from '../src/metrics/dpr.js';
 import {
-  buildBenchmarkResult,
   summarizeBenchmarkResults,
   formatBenchmarkRow,
   formatBenchmarkSummary,
@@ -54,17 +53,13 @@ async function runBenchmark() {
       console.log(`Running: ${criticMode} × ${receptiveMode}...`);
 
       try {
-        const result = await verify(TEST_OUTPUT, {
+        const bench = await verifyBenchmarkCase(TEST_OUTPUT, {
           claim: TEST_CLAIM,
           mode: 'standard',
-          criticMode,
-          receptiveMode,
           domain: 'medical',
           classifyObjections: true,
           // providers would need to be configured
-        });
-
-        const bench = buildBenchmarkResult(criticMode, receptiveMode, result);
+        }, criticMode, receptiveMode);
         results.push(bench);
         console.log(
           `  → confidence: ${bench.confidence}, dpr: ${bench.dpr.status} (${formatDPRScore(bench.dpr.score, 2)}), objections: ${bench.totalObjections ?? 'n/a'}, hedging: ${bench.hedgingWords}, transparency: ${bench.transparencyScore}`,
