@@ -197,3 +197,51 @@ describe('getFinalityLevel', () => {
     expect(getFinalityLevel(result)).toBe('hard');
   });
 });
+
+// Regression: evidence hash binding (deterministic offline vector, mockResult above)
+const LEGACY_FALLBACK = 'sha256:d10e25fcf1f56d712849ce820e194157e0c8c09b6fe39da075dde3a017e9dab4';
+const FULL_NO_CREDENTIAL = 'sha256:a8c428f168a472e6f1ca2556b654c572731889b3f3a90af5a1595de917d84206';
+
+describe('evidence hash binding', () => {
+  it('pins the full evidence hash of the deterministic vector', () => {
+    expect(buildEvidence(mockResult).metadata.evidence_hash).toBe(FULL_NO_CREDENTIAL);
+  });
+
+  it('keeps the legacy fallback unchanged when neither evidenceHash nor evidence is passed', () => {
+    expect(toValidationRecord(mockResult, { evidenceUri: 'ipfs://QmTest123' }).evidenceHash).toBe(LEGACY_FALLBACK);
+  });
+
+  it('uses the full evidence hash when the evidence payload is passed', () => {
+    const evidence = buildEvidence(mockResult);
+    const record = toValidationRecord(mockResult, { evidenceUri: 'ipfs://QmTest123', evidence });
+    expect(record.evidenceHash).toBe(evidence.metadata.evidence_hash);
+    expect(record.evidenceHash).toBe(FULL_NO_CREDENTIAL);
+  });
+
+  it('binds pipeline and synthesis when the evidence payload is passed', () => {
+    const changed = {
+      ...mockResult,
+      synthesis: 'Manipulierte Synthese.',
+      pipeline: { ...mockResult.pipeline!, generators: ['gpt-4o'] },
+    };
+    const a = toValidationRecord(mockResult, { evidenceUri: 'x', evidence: buildEvidence(mockResult) });
+    const b = toValidationRecord(changed, { evidenceUri: 'x', evidence: buildEvidence(changed) });
+    expect(a.evidenceHash).not.toBe(b.evidenceHash);
+  });
+
+  it('rejects an evidence payload whose stored hash does not match its content', () => {
+    const evidence = buildEvidence(mockResult);
+    const tampered = { ...evidence, result: { ...evidence.result, synthesis: 'Nachtraeglich geaendert' } };
+    expect(() => toValidationRecord(mockResult, { evidenceUri: 'x', evidence: tampered })).toThrow(/does not match/);
+  });
+
+  it('keeps an explicitly passed evidenceHash unchanged', () => {
+    const evidence = buildEvidence(mockResult);
+    const record = toValidationRecord(mockResult, {
+      evidenceUri: 'x',
+      evidenceHash: evidence.metadata.evidence_hash,
+      evidence,
+    });
+    expect(record.evidenceHash).toBe(evidence.metadata.evidence_hash);
+  });
+});

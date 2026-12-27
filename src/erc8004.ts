@@ -125,6 +125,14 @@ export interface ERC8004Options {
   evidenceUri: string;
   /** Optional hash of the full evidence payload (recommended: evidence.metadata.evidence_hash) */
   evidenceHash?: string;
+  /**
+   * Optional full evidence payload from buildEvidence().
+   * Used only when evidenceHash is omitted or empty. The record then carries
+   * the hash of this payload (same computation as buildEvidence), so the
+   * record matches the referenced evidence, including pipeline and credential.
+   * Throws if evidence.metadata.evidence_hash is set and does not match the payload.
+   */
+  evidence?: ERC8004Evidence;
   /** ThoughtProof operator's ERC-8004 agent token ID */
   validatorAgentId?: string;
   /** Target agent's ERC-8004 token ID */
@@ -173,7 +181,8 @@ export function toValidationRecord(
   options: ERC8004Options
 ): ERC8004ValidationRecord {
   const score = Math.round(Math.min(100, Math.max(0, result.confidence * 100)));
-  const evidenceHash = options.evidenceHash || computeEvidenceHash(result);
+  const evidenceHash = options.evidenceHash
+    || (options.evidence ? evidenceHashOfPayload(options.evidence) : computeEvidenceHash(result));
 
   return {
     validationScore: score,
@@ -239,8 +248,7 @@ export function buildEvidence(
   };
 
   // Compute hash over everything except the hash field itself
-  const hashInput = { ...evidence, metadata: { ...evidence.metadata, evidence_hash: '' } };
-  evidence.metadata.evidence_hash = `sha256:${createHash('sha256').update(canonicalize(hashInput), 'utf8').digest('hex')}`;
+  evidence.metadata.evidence_hash = evidenceHashOfPayload(evidence);
 
   return evidence;
 }
@@ -308,6 +316,26 @@ export function getFinalityLevel(result: VerificationResult): 'soft' | 'medium' 
 
 // ── Internal Helpers ───────────────────────────────────────────────────────
 
+/**
+ * Hash of a full evidence payload, computed exactly as buildEvidence() does:
+ * legacy key-sort canonicalization over the payload with metadata.evidence_hash set to ''.
+ */
+function evidenceHashOfPayload(evidence: ERC8004Evidence): string {
+  const hashInput = { ...evidence, metadata: { ...evidence.metadata, evidence_hash: '' } };
+  const recomputed = `sha256:${createHash('sha256').update(canonicalize(hashInput), 'utf8').digest('hex')}`;
+  const stored = evidence.metadata?.evidence_hash;
+  if (stored && stored !== recomputed) {
+    throw new Error('toValidationRecord(): evidence.metadata.evidence_hash does not match the evidence payload');
+  }
+  return recomputed;
+}
+
+/**
+ * Legacy fallback hash over selected result fields only
+ * (verdict, confidence, mdi, sas, flags, timestamp).
+ * Does NOT bind synthesis, dissent, dpr, pipeline or credential.
+ * Kept unchanged for callers that pass neither evidenceHash nor evidence.
+ */
 function computeEvidenceHash(result: VerificationResult): string {
   const input = {
     verdict: result.verdict,
