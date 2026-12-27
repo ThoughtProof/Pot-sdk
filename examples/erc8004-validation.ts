@@ -71,6 +71,7 @@ async function main() {
 
   const record = toValidationRecord(result, {
     evidenceUri,
+    evidence,
     validatorAgentId: 'erc8004:1:12345',   // ThoughtProof's agent ID
     targetAgentId:    'erc8004:1:67890',    // Agent being validated
     chainId:          8453,                  // Base
