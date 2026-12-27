@@ -10,7 +10,7 @@ import {
   summarizeDPRMeasurements,
   formatDPRScore,
 } from '../src/metrics/dpr.js';
-import type { DPRMeasurement, DPRMeasurementSummary } from '../src/metrics/dpr.js';
+import type { DPRMeasurement, DPRMeasurementSummary, DPRVerificationResultProof } from '../src/metrics/dpr.js';
 
 export interface BenchmarkResult {
   criticMode: CriticMode;
@@ -39,8 +39,9 @@ export function buildBenchmarkResult(
   criticMode: CriticMode,
   receptiveMode: ReceptiveMode,
   result: Pick<VerificationResult, 'confidence' | 'synthesis' | 'dpr' | 'tier' | 'pipeline'>,
+  proof?: DPRVerificationResultProof,
 ): BenchmarkResult {
-  const dpr = adaptVerificationResultDPR(result);
+  const dpr = adaptVerificationResultDPR(result, proof);
   const synthesis = result.synthesis || '';
   const totalObjections =
     dpr.status === 'measured' || dpr.status === 'no_objections_detected'
